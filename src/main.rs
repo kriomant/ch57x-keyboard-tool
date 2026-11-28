@@ -180,7 +180,9 @@ fn find_interface_and_endpoint(
             ep.transfer_type() == TransferType::Interrupt && ep.address() == endpoint_addr
         }) {
             debug!("Found endpoint {endpt_desc:?}");
-            if intf_desc.class_code() == 0x03
+            // Stock firmware exposes the programming interface as HID (03/00/00); the open
+            // MiniKeys firmware exposes the same protocol on a vendor-specific interface (FF).
+            if (intf_desc.class_code() == 0x03 || intf_desc.class_code() == 0xFF)
                 && intf_desc.sub_class_code() == 0x00
                 && intf_desc.protocol_code() == 0x00
             {
