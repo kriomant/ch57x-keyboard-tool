@@ -53,7 +53,9 @@ impl Keyboard for Keyboard8850_4x4 {
                     for modifier in modifiers.iter() {
                         key_sequence.push([0u8, 0u8, get_modifier_code(&modifier)]);
                     }
-                    key_sequence.push([0u8, 0u8, code.map_or(0, |c| c.value())]);
+                    if let Some(code) = code {
+                        key_sequence.push([0u8, 0u8, code.value()]);
+                    }
                 }
 
                 ensure!(key_sequence.len() <= 18, "macro sequence is too long");
@@ -136,5 +138,96 @@ impl Keyboard8850_4x4 {
             };
         }
         Ok(button_bitmap)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::keyboard::{
+        assert_messages, KeyboardEvent, MacroOptions, Modifiers, WellKnownCode,
+    };
+
+    #[test]
+    fn test_modifier_only_key_bytes() {
+        let keyboard = Keyboard8850_4x4::new();
+        let mut output = Vec::new();
+
+        let shift = Macro::Keyboard(KeyboardEvent(
+            MacroOptions::default(),
+            vec![Accord::new(Modifier::Shift, None)],
+        ));
+        keyboard
+            .bind_key(0, Key::Button(0), &shift, &mut output)
+            .unwrap();
+
+        assert_messages(
+            &output,
+            &[
+                &[
+                    0x03, 0xfd, 0x01, 0x01, 0x01, // header
+                    0x00, 0x01, // sequence length
+                    0x00, 0x00, 0xf2, // Shift
+                ],
+                &[0x03, 0xfd, 0xfe, 0xff],
+            ],
+        );
+    }
+
+    #[test]
+    fn test_modifier_only_multiple_modifiers_bytes() {
+        let keyboard = Keyboard8850_4x4::new();
+        let mut output = Vec::new();
+
+        let mut modifiers = Modifiers::empty();
+        modifiers.insert(Modifier::Ctrl);
+        modifiers.insert(Modifier::Shift);
+        let ctrl_shift = Macro::Keyboard(KeyboardEvent(
+            MacroOptions::default(),
+            vec![Accord::new(modifiers, None)],
+        ));
+        keyboard
+            .bind_key(0, Key::Button(0), &ctrl_shift, &mut output)
+            .unwrap();
+
+        assert_messages(
+            &output,
+            &[
+                &[
+                    0x03, 0xfd, 0x01, 0x01, 0x01, // header
+                    0x00, 0x02, // sequence length
+                    0x00, 0x00, 0xf1, // Ctrl
+                    0x00, 0x00, 0xf2, // Shift
+                ],
+                &[0x03, 0xfd, 0xfe, 0xff],
+            ],
+        );
+    }
+
+    #[test]
+    fn test_modifier_and_key_bytes() {
+        let keyboard = Keyboard8850_4x4::new();
+        let mut output = Vec::new();
+
+        let shift_s = Macro::Keyboard(KeyboardEvent(
+            MacroOptions::default(),
+            vec![Accord::new(Modifier::Shift, Some(WellKnownCode::S.into()))],
+        ));
+        keyboard
+            .bind_key(0, Key::Button(0), &shift_s, &mut output)
+            .unwrap();
+
+        assert_messages(
+            &output,
+            &[
+                &[
+                    0x03, 0xfd, 0x01, 0x01, 0x01, // header
+                    0x00, 0x02, // sequence length
+                    0x00, 0x00, 0xf2, // Shift
+                    0x00, 0x00, 0x16, // S
+                ],
+                &[0x03, 0xfd, 0xfe, 0xff],
+            ],
+        );
     }
 }
